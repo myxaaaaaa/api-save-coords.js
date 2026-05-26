@@ -23,7 +23,7 @@ export default async function handler(req, res) {
         .join(',');
 
       if (values.length > 0) {
-        await sql.raw(`INSERT INTO Coordinates (x, y, z, description) VALUES ${values};`);
+        await sql(`INSERT INTO Coordinates (x, y, z, description) VALUES ${values};`);
       }
     }
 
