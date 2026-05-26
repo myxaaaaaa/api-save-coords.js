@@ -1,34 +1,33 @@
 import { neon } from '@neondatabase/serverless';
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed. Use POST.' });
-  }
-
-  try {
-    const points = req.body; // Ожидаем массив точек
-    if (!Array.isArray(points)) {
-      return res.status(400).json({ error: 'Payload must be an array of points' });
+    // Разрешаем только POST-запросы
+    if (req.method !== 'POST') {
+        return res.status(405).json({ error: 'Method not allowed. Use POST.' });
     }
 
-    const sql = neon(process.env.DATABASE_URL);
-    
-    // Разбиваем на батчи по 200 штук
-    const batchSize = 200;
-    for (let i = 0; i < points.length; i += batchSize) {
-      const batch = points.slice(i, i + batchSize);
-      const values = batch
-        .filter(p => p.x !== undefined && p.y !== undefined && p.z !== undefined)
-        .map(p => `(${p.x}, ${p.y}, ${p.z}, 'Массовый импорт Vercel')`)
-        .join(',');
+    try {
+        // Подключаемся к базе по нашей переменной
+        const sql = neon(process.env.DATABASE_URL);
+        
+        // Получаем данные из тела запроса, отправленные Lua-скриптом
+        const { x, y, z, description } = req.body;
 
-      if (values.length > 0) {
-        await sql(`INSERT INTO Coordinates (x, y, z, description) VALUES ${values};`);
-      }
+        // Валидация
+        if (x === undefined || y === undefined || z === undefined) {
+            return res.status(400).json({ error: 'Missing coordinates (x, y, z)' });
+        }
+
+        // Записываем одну строку в таблицу
+        await sql`
+            INSERT INTO Coordinates (x, y, z, description) 
+            VALUES (${x}, ${y}, ${z}, ${description});
+        `;
+
+        // Возвращаем успешный ответ скрипту
+        return res.status(200).json({ success: true, message: 'Coordinates saved!' });
+    } catch (error) {
+        console.error('Database Error:', error);
+        return res.status(500).json({ error: 'Internal Server Error' });
     }
-
-    return res.status(200).json({ success: true, message: `${points.length} points imported successfully!` });
-  } catch (error) {
-    return res.status(500).json({ error: error.message });
-  }
 }
